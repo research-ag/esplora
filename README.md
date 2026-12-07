@@ -61,7 +61,7 @@ dependencies of a GitHub dependency.
 
 ```toml
 [dependencies]
-core = "2.7.0"
+core = "2.7.2"
 esplora = "https://github.com/research-ag/esplora#main@<commit>"
 bitcoin-primitives = "https://github.com/research-ag/bitcoin-primitives#main@15869931b26146eab6c8464331e791b6921c218e"
 sha2 = "0.4.0"

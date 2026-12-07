@@ -1,7 +1,7 @@
 [package]
 name = "esplora"
 version = "0.1.0"
-description = "Esplora's HTTP API formats for Motoko, as electrs serves them on blockstream.info: record types and JSON writers for blocks, block and tx status and Merkle proofs, Esplora's error texts and status codes, its hash and number parsing, and its scriptpubkey_type names. Storage-agnostic."
+description = "Esplora's HTTP API formats for Motoko, as electrs serves them on blockstream.info: record types and JSON writers for blocks, transactions (coinbases for now), block and tx status and Merkle proofs, Esplora's error texts and status codes, its hash and number parsing, and its scriptpubkey_type names. Storage-agnostic."
 repository = "https://github.com/research-ag/esplora"
 keywords = ["bitcoin", "esplora", "electrs", "json", "explorer"]
 license = "MIT"

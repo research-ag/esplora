@@ -35,11 +35,13 @@ module {
     bits : Nat32;
   };
 
-  // `/block/:hash/status`, electrs's BlockStatus. `nextBest` is the next
-  // block of the best chain, for a block in it that isn't the tip.
+  // `/block/:hash/status`, electrs's BlockStatus. For a block of the best
+  // chain: its height, and `nextBest`, the next block of the best chain
+  // (null for the tip). electrs answers any other hash, a fork block or an
+  // unknown one, with `inBestChain = false` and both null.
   public type BlockStatus = {
     inBestChain : Bool;
-    height : Nat;
+    height : ?Nat;
     nextBest : ?Blob;
   };
 

@@ -117,15 +117,20 @@ module {
     out;
   };
 
-  // `/block/:hash/status`: electrs's BlockStatus. `next_best` only if
-  // given.
+  // `/block/:hash/status`: electrs's BlockStatus. All three fields, always:
+  // a null `height` or `next_best` is written as `null`, as electrs does.
   public func blockStatus(s : Types.BlockStatus) : Text {
     var out = "{";
     out #= quoted("in_best_chain") # ":" # (if (s.inBestChain) "true" else "false") # ",";
-    out #= quoted("height") # ":" # s.height.toText();
+    out #= quoted("height") # ":";
+    switch (s.height) {
+      case (?h) out #= h.toText();
+      case null out #= "null";
+    };
+    out #= "," # quoted("next_best") # ":";
     switch (s.nextBest) {
-      case (?h) out #= "," # quoted("next_best") # ":" # quoted(hashHex(h));
-      case null {};
+      case (?h) out #= quoted(hashHex(h));
+      case null out #= "null";
     };
     out #= "}";
     out;

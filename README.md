@@ -57,7 +57,9 @@ On purpose, for a server that doesn't have every block's data:
 
 The package is not on the mops registry. Depend on it by URL, pinned to a
 commit, and list its dependencies too: mops does not install the
-dependencies of a GitHub dependency.
+dependencies of a GitHub dependency. Replace `<commit>` with the full hash
+of a commit on `main`; `git ls-remote https://github.com/research-ag/esplora
+main` prints the latest.
 
 ```toml
 [dependencies]

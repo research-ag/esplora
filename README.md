@@ -53,6 +53,20 @@ On purpose, for a server that doesn't have every block's data:
 - `difficulty` has exactly 8 decimals, rounded down (`14484.16236122`
   where electrs writes the f64 `14484.162361225399`).
 
+## Usage
+
+The package is not on the mops registry. Depend on it by URL, pinned to a
+commit, and list its dependencies too: mops does not install the
+dependencies of a GitHub dependency.
+
+```toml
+[dependencies]
+core = "2.7.0"
+esplora = "https://github.com/research-ag/esplora#main@<commit>"
+bitcoin-primitives = "https://github.com/research-ag/bitcoin-primitives#main@15869931b26146eab6c8464331e791b6921c218e"
+sha2 = "0.4.0"
+```
+
 ```motoko
 import Errors "mo:esplora/Errors";
 import Json "mo:esplora/Json";

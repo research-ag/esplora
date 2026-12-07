@@ -1,8 +1,8 @@
 // Output scripts with blockstream.info's `scriptpubkey_type`: the script
 // and type of each of bitcoin-primitives' ESPLORA_OUTPUTS (its
-// test/fixtures/Scripts.mo, also in test/fixtures/ here: the outputs of its transactions and of the outputs they
-// spend, at most three per type, mainnet, fetched 2026-12-06). Copied
-// from there; do not edit by hand.
+// test/fixtures/Scripts.mo: the outputs of its transactions and of the
+// outputs they spend, at most three per type, mainnet, fetched
+// 2026-12-06). Copied from there; do not edit by hand.
 
 module {
 

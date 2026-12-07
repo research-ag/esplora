@@ -1,9 +1,10 @@
 // Tests for Json: each writer against blockstream.info's answers for
 // mainnet blocks 0, 100002 and 100005 and their transactions (the blocks
 // and block statuses fetched 2026-12-07; the txids, tx status and Merkle
-// proofs are the ones test/Esplora.test.mo has), verbatim but where this
-// package differs on purpose (the difficulty's decimals; a null field left
-// out, see Types.Block), which each test names.
+// proofs are the ones research-ag/block-explorer's test/Esplora.test.mo
+// has), verbatim but where this package differs on purpose (the
+// difficulty's decimals; a null field left out, see Types.Block), which
+// each test names.
 
 import { test; suite; expect } "mo:test";
 import Array "mo:core/Array";

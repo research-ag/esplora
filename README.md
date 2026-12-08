@@ -114,7 +114,7 @@ package's `mops.toml` pins (or a later one).
 [dependencies]
 core = "2.7.2"
 esplora = "https://github.com/research-ag/esplora#main@<commit>"
-bitcoin-primitives = "https://github.com/research-ag/bitcoin-primitives#script-last-push@7a6b85b72309b2451968d5edcea0b3085ce5ee2f"
+bitcoin-primitives = "https://github.com/research-ag/bitcoin-primitives#script-last-push@a17ea0df2a9aa6d7653a8412b52623abcd439651"
 sha2 = "0.4.0"
 ```
 

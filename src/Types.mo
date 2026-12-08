@@ -1,6 +1,6 @@
 // What Esplora's routes return, as plain records: a block
 // (`/block/:hash`, `/blocks`), a block's status (`/block/:hash/status`), a
-// transaction (`/tx/:txid`, for a coinbase), its status
+// transaction (`/tx/:txid`, `/block/:hash/txs`), its status
 // (`/tx/:txid/status`), a Merkle proof (`/tx/:txid/merkle-proof`), an
 // address's or a script's stats (`/address/:address`,
 // `/scripthash/:hash`) and unspent outputs (`.../utxo`), and whether an
@@ -75,22 +75,32 @@ module {
     #confirmed : { blockHeight : Nat; blockHash : Blob; blockTime : Nat32 };
   };
 
-  // `/tx/:txid`, electrs's TransactionValue: the transaction as
-  // bitcoin-primitives parses it (`Tx.parse`), its txid, its fee and its
+  // `/tx/:txid` and an item of `/block/:hash/txs`, electrs's
+  // TransactionValue: the transaction as bitcoin-primitives parses it
+  // (`Tx.parse`), its txid, the output each input spends, its fee and its
   // status. `Json.tx` derives the rest: each script's disassembly, an
   // output's `scriptpubkey_type` and address, whether an input is a
-  // coinbase's.
+  // coinbase's, and the inner scripts of P2SH and P2WSH spends
+  // (`InnerScripts`).
   //
-  // For a coinbase only, for now: its input spends nothing, so its
-  // `prevout` is null and its fee 0. For any other transaction electrs
-  // writes each input's spent output as `prevout` (and, for P2SH and P2WSH
-  // spends, the inner scripts), and the fee from the spent amounts; that
-  // needs the spent outputs, which this record doesn't carry yet.
+  // `prevouts[i]` is input i's spent output, written as its `prevout`;
+  // null (or past the array's end) writes `"prevout":null`, as electrs
+  // does for a coinbase's input, which spends nothing. electrs knows every
+  // other input's. `fee` is what the inputs pay over the outputs, 0 for a
+  // coinbase: the caller sums it, as electrs does from the prevouts.
   public type Tx = {
     txid : Blob;
     tx : BitcoinTx.Tx;
+    prevouts : [?TxOut];
     fee : Nat;
     status : TxStatus;
+  };
+
+  // An output, electrs's TxOutValue: `/tx/:txid`'s outputs and each
+  // input's `prevout`. Its value in satoshis and its script.
+  public type TxOut = {
+    value : Nat;
+    script : Blob;
   };
 
   // `/tx/:txid/merkle-proof`, Electrum's `blockchain.transaction.get_merkle`:

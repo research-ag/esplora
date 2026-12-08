@@ -11,6 +11,7 @@ import Array "mo:core/Array";
 import Blob "mo:core/Blob";
 import Iter "mo:core/Iter";
 import Nat "mo:core/Nat";
+import Nat64 "mo:core/Nat64";
 import Runtime "mo:core/Runtime";
 import Text "mo:core/Text";
 
@@ -23,6 +24,7 @@ import BitcoinTx "mo:bitcoin-primitives/Tx";
 import Json "../src/Json";
 import Types "../src/Types";
 import F "fixtures/CoinbaseTxs";
+import S "fixtures/SpendingTxs";
 
 // Display hex -> internal bytes.
 func internal(hex : Text) : Blob = Header.reverse32(Header.hexToBlob(hex));
@@ -211,6 +213,7 @@ suite(
       {
         txid = BitcoinTx.txid(sha, raw, tx);
         tx;
+        prevouts = [];
         fee = 0;
         status = #confirmed { blockHeight = height; blockHash = internal(blockHash); blockTime };
       };
@@ -251,6 +254,90 @@ suite(
         assert main.contains(#text "\"scriptpubkey_address\":\"bc1");
         assert not test_.contains(#text "\"scriptpubkey_address\":\"bc1");
         assert test_.contains(#text "\"scriptpubkey_address\":\"tb1");
+      },
+    );
+  },
+);
+
+suite(
+  "Json.tx: transactions that spend",
+  func() {
+    let sha = Sha256.new(#sha256);
+
+    // The record for a transaction of `fixtures/SpendingTxs.mo`: its txid
+    // from the bytes, its prevouts the fixture's, and its fee summed as a
+    // server would (the inputs' prevouts less the outputs).
+    func spending(height : Nat, blockHash : Text, blockTime : Nat32, hex : Text, prevouts : [(Nat, Text)]) : Types.Tx {
+      let raw = Header.hexToBlob(hex);
+      let tx = switch (BitcoinTx.parse(raw)) {
+        case (#ok t) t;
+        case (#err e) Runtime.trap("fixture at " # height.toText() # ": " # e);
+      };
+      let outs = prevouts.map(func((value, script) : (Nat, Text)) : ?Types.TxOut = ?{ value; script = Header.hexToBlob(script) });
+      var paid = 0;
+      for ((value, _) in prevouts.values()) paid += value;
+      var out = 0;
+      for (o in tx.outputs.values()) out += o.value.toNat();
+      {
+        txid = BitcoinTx.txid(sha, raw, tx);
+        tx;
+        prevouts = outs;
+        fee = paid - out : Nat;
+        status = #confirmed { blockHeight = height; blockHash = internal(blockHash); blockTime };
+      };
+    };
+
+    test(
+      "each kind of spend is blockstream.info's, byte for byte",
+      func() {
+        for ((_, height, blockHash, blockTime, hex, prevouts, want) in S.TXS.values()) {
+          expect.text(Json.tx(Address.MAINNET, spending(height, blockHash, blockTime, hex, prevouts))).equal(want);
+        };
+      },
+    );
+
+    test(
+      "the fixtures cover every inner-script case",
+      func() {
+        var redeemOnly = false;
+        var both = false;
+        var witnessOnly = false;
+        for ((_, _, _, _, _, _, want) in S.TXS.values()) {
+          let r = want.contains(#text "inner_redeemscript_asm");
+          let w = want.contains(#text "inner_witnessscript_asm");
+          if (r and not w) redeemOnly := true;
+          if (r and w) both := true;
+          if (w and not r) witnessOnly := true;
+        };
+        assert redeemOnly and both and witnessOnly;
+      },
+    );
+
+    test(
+      "a missing prevout is written null, with no inner scripts",
+      func() {
+        // P2SH-P2WSH: both inner scripts with its prevout, none without.
+        let ?(_, height, blockHash, blockTime, hex, prevouts, _) = S.TXS.find(
+          func(x : (Text, Nat, Text, Nat32, Text, [(Nat, Text)], Text)) : Bool = x.0.startsWith(#text "p2sh-p2wsh")
+        ) else Runtime.trap("no p2sh-p2wsh fixture");
+        let t = spending(height, blockHash, blockTime, hex, prevouts);
+        let out = Json.tx(Address.MAINNET, { t with prevouts = [] });
+        assert out.contains(#text "\"prevout\":null,");
+        assert not out.contains(#text "inner_");
+        assert Json.tx(Address.MAINNET, { t with prevouts = [null] }) == out;
+      },
+    );
+
+    test(
+      "Json.txs: an array of the transactions, in the order given",
+      func() {
+        let (_, h0, b0, t0, x0, p0, j0) = S.TXS[0];
+        let (_, h1, b1, t1, x1, p1, j1) = S.TXS[1];
+        let a = spending(h0, b0, t0, x0, p0);
+        let b = spending(h1, b1, t1, x1, p1);
+        expect.text(Json.txs(Address.MAINNET, [a, b].values())).equal("[" # j0 # "," # j1 # "]");
+        expect.text(Json.txs(Address.MAINNET, [b].values())).equal("[" # j1 # "]");
+        expect.text(Json.txs(Address.MAINNET, ([] : [Types.Tx]).values())).equal("[]");
       },
     );
   },

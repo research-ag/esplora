@@ -1,7 +1,7 @@
 [package]
 name = "esplora"
 version = "0.1.0"
-description = "Esplora's HTTP API formats for Motoko, as electrs serves them on blockstream.info: record types and JSON writers for blocks (with mempool.space's fee fields), transactions (coinbases for now), block and tx status, Merkle proofs, address and scripthash stats, UTXO lists and outspends, Esplora's error texts and status codes, its hash, number, scripthash and address parsing, and its scriptpubkey_type names. Storage-agnostic."
+description = "Esplora's HTTP API formats for Motoko, as electrs serves them on blockstream.info: record types and JSON writers for blocks (with mempool.space's fee fields), transactions with the outputs they spend and the inner scripts of P2SH and P2WSH spends, block and tx status, Merkle proofs, address and scripthash stats, UTXO lists and outspends, Esplora's error texts and status codes, its hash, number, scripthash and address parsing, and its scriptpubkey_type names. Storage-agnostic."
 repository = "https://github.com/research-ag/esplora"
 keywords = ["bitcoin", "esplora", "electrs", "json", "explorer"]
 license = "MIT"
@@ -12,7 +12,9 @@ wasmtime = "51.0.0"
 
 [dependencies]
 core = "2.7.2"
-bitcoin-primitives = "https://github.com/research-ag/bitcoin-primitives#main@15869931b26146eab6c8464331e791b6921c218e"
+# Script.lastPush (InnerScripts) is in research-ag/bitcoin-primitives#4,
+# not merged yet: its branch, pinned to a commit.
+bitcoin-primitives = "https://github.com/research-ag/bitcoin-primitives#script-last-push@7a6b85b72309b2451968d5edcea0b3085ce5ee2f"
 # bitcoin-primitives needs sha2, and mops does not install the dependencies
 # of a GitHub dependency. The same version as the root mops.toml.
 sha2 = "0.4.0"

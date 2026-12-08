@@ -1,6 +1,7 @@
-// How Esplora reads the hashes and numbers in a route's path. A null
-// means a malformed parameter, which Esplora answers with
-// `Errors.#invalidHex` or `Errors.#invalidNumber`, before it looks
+// How Esplora reads the hashes, numbers, scripthashes and addresses in a
+// route's path. A null (or `#invalid`) means a malformed parameter, which
+// Esplora answers with the matching `Errors.Error` (#invalidHex,
+// #invalidNumber, #invalidScripthash, #invalidAddress), before it looks
 // anything up.
 //
 // The reference is electrs (Blockstream/electrs, branch new-index,
@@ -13,6 +14,8 @@ import Nat32 "mo:core/Nat32";
 import Text "mo:core/Text";
 import VarArray "mo:core/VarArray";
 import Prim "mo:⛔";
+
+import Address "mo:bitcoin-primitives/Address";
 
 module {
 
@@ -53,6 +56,50 @@ module {
       n := n * 10 + Nat32.toNat(v32 - zero);
     };
     ?n;
+  };
+
+  // A vout, electrs's u32: decimal digits, at most 2^32 - 1. Null
+  // otherwise (`Errors.#invalidNumber`).
+  public func vout(t : Text) : ?Nat {
+    let ?n = nat(t) else return null;
+    if (n > 0xffff_ffff) null else ?n;
+  };
+
+  // A scripthash: the SHA-256 of an output script as 64 hex digits, either
+  // case, in the hash's own byte order (not reversed as a txid is, nor as
+  // Electrum's scripthash is). Null unless exactly 64 hex digits
+  // (`Errors.#invalidScripthash`, for any malformed one, as electrs).
+  public func scripthash(t : Text) : ?Blob {
+    if (t.size() != 64) return null;
+    let out = VarArray.repeat<Nat8>(0, 32);
+    var i = 0;
+    for (c in t.chars()) {
+      let n = switch (nibble(c)) { case (?n) n; case null return null };
+      if (i % 2 == 0) out[i / 2] := n << 4 else out[i / 2] := out[i / 2] | n;
+      i += 1;
+    };
+    ?out.toBlob();
+  };
+
+  public type AddressResult = {
+    #script : Blob; // the output script it pays
+    #otherNetwork; // an address of another network (`Errors.#addressOnInvalidNetwork`)
+    #invalid; // not an address (`Errors.#invalidAddress`)
+  };
+
+  // An address on `network` (bitcoin-primitives' `Address.toScript`: Base58
+  // P2PKH and P2SH, Bech32 and Bech32m witness programs, all lower or all
+  // upper case), or one of mainnet, testnet (and signet) or regtest that
+  // isn't `network`, which electrs refuses as on the wrong network.
+  public func address(network : Address.Network, t : Text) : AddressResult {
+    switch (Address.toScript(network, t)) {
+      case (?s) return #script s;
+      case null {};
+    };
+    for (n in [Address.MAINNET, Address.TESTNET, Address.REGTEST].values()) {
+      if (n != network and Address.toScript(n, t) != null) return #otherNetwork;
+    };
+    #invalid;
   };
 
 };

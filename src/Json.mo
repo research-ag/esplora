@@ -8,7 +8,12 @@
 // Small objects are built as Text: Motoko concatenates Text lazily, so a
 // writer costs about one allocation per piece. A list that can be long
 // (`txids`, over 10,000 entries for a large block) is written into one
-// byte buffer of its exact size instead.
+// byte buffer of its exact size instead. The UTXO lists and outspends stay
+// Text: a server looks each item up in its own storage, which costs far
+// more than the item's few pieces.
+//
+// Besides electrs's formats: mempool.space's three fee fields of a block
+// (`extras`, see Types.BlockFees).
 
 import Blob "mo:core/Blob";
 import Iter "mo:core/Iter";
@@ -102,8 +107,42 @@ module {
     out #= quoted("nonce") # ":" # b.nonce.toText() # ",";
     out #= quoted("bits") # ":" # b.bits.toText() # ",";
     out #= quoted("difficulty") # ":" # difficulty(b.bits);
+    switch (b.fees) {
+      case (?f) out #= "," # quoted("extras") # ":" # blockFees(f);
+      case null {};
+    };
     out #= "}";
     out;
+  };
+
+  // A fee rate in milli-sat/vB as a JSON number in sat/vB: exact, with up
+  // to three decimals and no trailing zeros ("2", "2.5", "1.062").
+  // mempool.space writes the rate as a JavaScript number, with as many
+  // decimals as the division gives (1.062124248496994).
+  public func feeRate(milli : Nat) : Text {
+    let whole = milli / 1000;
+    var frac = milli % 1000;
+    if (frac == 0) return whole.toText();
+    var digits = 3;
+    while (frac % 10 == 0) { frac /= 10; digits -= 1 };
+    var f = frac.toText();
+    while (f.size() < digits) f := "0" # f;
+    whole.toText() # "." # f;
+  };
+
+  // mempool.space's `extras`, its three fee fields in its order:
+  // `{"totalFees":..,"medianFee":..,"feeRange":[..]}`. `medianFee` is the
+  // 50th percentile, the fourth of `feeRange`'s seven rates.
+  func blockFees(f : Types.BlockFees) : Text {
+    var out = "{" # quoted("totalFees") # ":" # f.totalFees.toText() # ",";
+    let median = if (f.feeRange.size() > 3) f.feeRange[3] else 0;
+    out #= quoted("medianFee") # ":" # feeRate(median) # ",";
+    out #= quoted("feeRange") # ":[";
+    for (i in f.feeRange.keys()) {
+      if (i > 0) out #= ",";
+      out #= feeRate(f.feeRange[i]);
+    };
+    out # "]}";
   };
 
   // `/blocks` and `/blocks/:start_height`: the blocks as a JSON array, in
@@ -262,6 +301,101 @@ module {
     };
     out #= "]," # quoted("pos") # ":" # p.pos.toText() # "}";
     out;
+  };
+
+  // ---------------------------------------------------------------------
+  // Addresses and scripts.
+  // ---------------------------------------------------------------------
+
+  // electrs builds these objects with serde_json's `json!`, whose maps
+  // keep their keys sorted: so the keys of `/address/:address`,
+  // `/scripthash/:hash` and their stats are in alphabetical order, not in
+  // the order the struct declares them.
+
+  // `chain_stats` or `mempool_stats`: `{"funded_txo_count",
+  // "funded_txo_sum", "spent_txo_count", "spent_txo_sum", "tx_count"}`, a
+  // null `tx_count` written as `null` (see Types.ScriptStats).
+  public func scriptStats(s : Types.ScriptStats) : Text {
+    var out = "{" # quoted("funded_txo_count") # ":" # s.fundedTxoCount.toText() # ",";
+    out #= quoted("funded_txo_sum") # ":" # s.fundedTxoSum.toText() # ",";
+    out #= quoted("spent_txo_count") # ":" # s.spentTxoCount.toText() # ",";
+    out #= quoted("spent_txo_sum") # ":" # s.spentTxoSum.toText() # ",";
+    out #= quoted("tx_count") # ":";
+    switch (s.txCount) {
+      case (?n) out #= n.toText();
+      case null out #= "null";
+    };
+    out # "}";
+  };
+
+  // `/address/:address`: `{"address", "chain_stats", "mempool_stats"}`;
+  // `/scripthash/:hash`: `{"chain_stats", "mempool_stats", "scripthash"}`.
+  // The address or scripthash is written as given (electrs echoes the
+  // path's text), so it must be JSON-safe: an address or hex that parsed.
+  public func scriptSummary(s : Types.ScriptSummary) : Text {
+    let stats = quoted("chain_stats") # ":" # scriptStats(s.chainStats) # "," # quoted("mempool_stats") # ":" # scriptStats(s.mempoolStats);
+    switch (s.key) {
+      case (#address a) "{" # quoted("address") # ":" # quoted(a) # "," # stats # "}";
+      case (#scripthash h) "{" # stats # "," # quoted("scripthash") # ":" # quoted(h) # "}";
+    };
+  };
+
+  // An unspent output: `{"txid", "vout", "status", "value"}`.
+  public func utxo(u : Types.Utxo) : Text {
+    var out = "{" # quoted("txid") # ":" # quoted(hashHex(u.txid)) # ",";
+    out #= quoted("vout") # ":" # u.vout.toText() # ",";
+    out #= quoted("status") # ":" # txStatus(u.status) # ",";
+    out #= quoted("value") # ":" # u.value.toText() # "}";
+    out;
+  };
+
+  // `/address/:address/utxo` and `/scripthash/:hash/utxo`: the outputs as
+  // a JSON array, in the order given (electrs's order is its index's, no
+  // particular one). Taken one at a time, so the caller can look each up
+  // as it goes.
+  public func utxos(us : Iter.Iter<Types.Utxo>) : Text {
+    var out = "[";
+    var first = true;
+    for (u in us) {
+      if (not first) out #= ",";
+      out #= utxo(u);
+      first := false;
+    };
+    out # "]";
+  };
+
+  // ---------------------------------------------------------------------
+  // Outspends.
+  // ---------------------------------------------------------------------
+
+  // `/tx/:txid/outspend/:vout`: `{"spent":false}`, or `{"spent":true,
+  // "txid", "vin", "status"}` with the spender, or `{"spent":true}` when
+  // the spender isn't known (see Types.Outspend).
+  public func outspend(o : Types.Outspend) : Text {
+    switch (o) {
+      case (#unspent) "{" # quoted("spent") # ":false}";
+      case (#spent null) "{" # quoted("spent") # ":true}";
+      case (#spent(?s)) {
+        var out = "{" # quoted("spent") # ":true,";
+        out #= quoted("txid") # ":" # quoted(hashHex(s.txid)) # ",";
+        out #= quoted("vin") # ":" # s.vin.toText() # ",";
+        out #= quoted("status") # ":" # txStatus(s.status) # "}";
+        out;
+      };
+    };
+  };
+
+  // `/tx/:txid/outspends`: one per output, in output order, as a JSON
+  // array. Taken one at a time, as `utxos`.
+  public func outspends(os : Iter.Iter<Types.Outspend>) : Text {
+    var out = "[";
+    var first = true;
+    for (o in os) {
+      if (not first) out #= ",";
+      out #= outspend(o);
+      first := false;
+    };
+    out # "]";
   };
 
 };

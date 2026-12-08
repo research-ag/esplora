@@ -28,6 +28,7 @@ import Address "mo:bitcoin-primitives/Address";
 import Header "mo:bitcoin-primitives/Header";
 import Script "mo:bitcoin-primitives/Script";
 
+import InnerScripts "InnerScripts";
 import ScriptType "ScriptType";
 import Types "Types";
 
@@ -211,11 +212,14 @@ module {
   //   - `version` is the 4 bytes read as unsigned, as electrs writes the
   //     signed field (`tx.version.0 as u32`).
   //   - Each input: `{"txid", "vout", "prevout", "scriptsig",
-  //     "scriptsig_asm", "witness"?, "is_coinbase", "sequence"}`. `prevout`
-  //     is null (see Types.Tx: coinbases only). `witness` is the stack's
-  //     items in hex, left out when the stack is empty (electrs's
-  //     `skip_serializing_if`). `is_coinbase` is rust-bitcoin's
-  //     `OutPoint::is_null`: an all-zero txid and vout 0xffffffff.
+  //     "scriptsig_asm", "witness"?, "is_coinbase", "sequence",
+  //     "inner_redeemscript_asm"?, "inner_witnessscript_asm"?}`. `prevout`
+  //     is the spent output as an output is written, or null (see
+  //     Types.Tx). `witness` is the stack's items in hex, left out when the
+  //     stack is empty (electrs's `skip_serializing_if`). `is_coinbase` is
+  //     rust-bitcoin's `OutPoint::is_null`: an all-zero txid and vout
+  //     0xffffffff. The inner scripts are `InnerScripts.of`'s, each left out
+  //     where there is none, and both without a prevout.
   //   - Each output: `{"scriptpubkey", "scriptpubkey_asm",
   //     "scriptpubkey_type", "scriptpubkey_address"?, "value"}`, the
   //     address left out where `Address.fromScript` has none (P2PK, bare
@@ -233,7 +237,12 @@ module {
       if (i > 0) out #= ",";
       out #= "{" # quoted("txid") # ":" # quoted(hashHex(input.prevTxid)) # ",";
       out #= quoted("vout") # ":" # input.prevVout.toText() # ",";
-      out #= quoted("prevout") # ":null,";
+      let prevout = if (i < t.prevouts.size()) t.prevouts[i] else null;
+      out #= quoted("prevout") # ":";
+      switch prevout {
+        case (?o) out #= txOut(network, o) # ",";
+        case null out #= "null,";
+      };
       out #= quoted("scriptsig") # ":" # quoted(Header.bytesToHex(input.scriptSig)) # ",";
       out #= quoted("scriptsig_asm") # ":" # quoted(Script.asm(input.scriptSig)) # ",";
       let stack = if (i < p.witnesses.size()) p.witnesses[i] else [];
@@ -246,26 +255,62 @@ module {
         out #= "],";
       };
       out #= quoted("is_coinbase") # ":" # (if (isNullOutpoint(input.prevTxid, input.prevVout)) "true" else "false") # ",";
-      out #= quoted("sequence") # ":" # input.sequence.toText() # "}";
+      out #= quoted("sequence") # ":" # input.sequence.toText();
+      switch prevout {
+        case (?o) {
+          let inner = InnerScripts.of(input.scriptSig, stack, o.script);
+          switch (inner.redeemScript) {
+            case (?r) out #= "," # quoted("inner_redeemscript_asm") # ":" # quoted(Script.asm(r));
+            case null {};
+          };
+          switch (inner.witnessScript) {
+            case (?w) out #= "," # quoted("inner_witnessscript_asm") # ":" # quoted(Script.asm(w));
+            case null {};
+          };
+        };
+        case null {};
+      };
+      out #= "}";
     };
     out #= "]," # quoted("vout") # ":[";
     for (i in p.outputs.keys()) {
       let output = p.outputs[i];
       if (i > 0) out #= ",";
-      out #= "{" # quoted("scriptpubkey") # ":" # quoted(Header.bytesToHex(output.script)) # ",";
-      out #= quoted("scriptpubkey_asm") # ":" # quoted(Script.asm(output.script)) # ",";
-      out #= quoted("scriptpubkey_type") # ":" # quoted(ScriptType.of(output.script)) # ",";
-      switch (Address.fromScript(network, output.script)) {
-        case (?a) out #= quoted("scriptpubkey_address") # ":" # quoted(a) # ",";
-        case null {};
-      };
-      out #= quoted("value") # ":" # output.value.toText() # "}";
+      out #= txOut(network, { value = output.value.toNat(); script = output.script });
     };
     out #= "]," # quoted("size") # ":" # p.size.toText() # ",";
     out #= quoted("weight") # ":" # p.weight.toText() # ",";
     out #= quoted("fee") # ":" # t.fee.toText() # ",";
     out #= quoted("status") # ":" # txStatus(t.status);
     out # "}";
+  };
+
+  // An output, or an input's `prevout`: electrs's TxOutValue,
+  // `{"scriptpubkey", "scriptpubkey_asm", "scriptpubkey_type",
+  // "scriptpubkey_address"?, "value"}`.
+  func txOut(network : Address.Network, o : Types.TxOut) : Text {
+    var out = "{" # quoted("scriptpubkey") # ":" # quoted(Header.bytesToHex(o.script)) # ",";
+    out #= quoted("scriptpubkey_asm") # ":" # quoted(Script.asm(o.script)) # ",";
+    out #= quoted("scriptpubkey_type") # ":" # quoted(ScriptType.of(o.script)) # ",";
+    switch (Address.fromScript(network, o.script)) {
+      case (?a) out #= quoted("scriptpubkey_address") # ":" # quoted(a) # ",";
+      case null {};
+    };
+    out # quoted("value") # ":" # o.value.toText() # "}";
+  };
+
+  // `/block/:hash/txs[/:start_index]`: the transactions as a JSON array,
+  // in the order given (electrs's pages of 25, in block order). Taken one
+  // at a time, so the caller can build each as it goes.
+  public func txs(network : Address.Network, ts : Iter.Iter<Types.Tx>) : Text {
+    var out = "[";
+    var first = true;
+    for (t in ts) {
+      if (not first) out #= ",";
+      out #= tx(network, t);
+      first := false;
+    };
+    out # "]";
   };
 
   // rust-bitcoin's `OutPoint::is_null`: the outpoint of a coinbase input.

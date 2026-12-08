@@ -19,9 +19,9 @@ this one holds only what is Esplora's.
 
 Plain records for what Esplora returns: `Block` (`/block/:hash`,
 `/blocks`, with mempool.space's fee fields as `BlockFees`), `BlockStatus`,
-`Tx` (`/tx/:txid`: a transaction as bitcoin-primitives' `Tx.parse` gives
-it, with its txid, fee and status; for a coinbase only, for now),
-`TxStatus`, `MerkleProof`, `ScriptStats` and `ScriptSummary`
+`Tx` (`/tx/:txid`, `/block/:hash/txs`: a transaction as
+bitcoin-primitives' `Tx.parse` gives it, with its txid, the output each
+input spends as a `TxOut`, its fee and status), `TxStatus`, `MerkleProof`, `ScriptStats` and `ScriptSummary`
 (`/address/:address`, `/scripthash/:hash`), `Utxo` (`.../utxo`), and
 `Outspend` with its `Spender` (`/tx/:txid/outspend/:vout`,
 `/tx/:txid/outspends`). Fields are named after Esplora's, in
@@ -30,14 +30,18 @@ lowerCamelCase. Hashes are 32 bytes in internal byte order.
 ### `Json`
 
 The writers, in electrs's field order and number formats: `block`,
-`blocks`, `blockStatus`, `tx`, `txStatus`, `merkleProof`, and
+`blocks`, `blockStatus`, `tx`, `txs`, `txStatus`, `merkleProof`, and
 `difficulty` (from the compact target, 8 decimals). `tx` derives
 each script's disassembly (bitcoin-primitives' `Script.asm`), each
-output's `scriptpubkey_type` (`ScriptType.of`) and address (on the
-network given), and each input's `is_coinbase`; its tests are 20
-coinbases chosen to cover every output type and disassembly case a
-coinbase has had. `txids` writes `["<txid>",...]` straight
-into one byte buffer of its exact size, as a block can have over 10,000.
+output's and prevout's `scriptpubkey_type` (`ScriptType.of`) and address
+(on the network given), each input's `is_coinbase`, and the inner scripts
+of P2SH and P2WSH spends (`InnerScripts`); its tests are 20 coinbases
+chosen to cover every output type and disassembly case a coinbase has
+had, and 9 transactions that spend each kind of output (p2pk, p2pkh,
+P2SH multisig, P2SH-P2WPKH, P2SH-P2WSH, v0_p2wpkh, v0_p2wsh, and v1_p2tr
+by key and by script path). `txs` writes `/block/:hash/txs`'s array.
+`txids` writes `["<txid>",...]` straight into one byte buffer of its
+exact size, as a block can have over 10,000.
 
 `scriptStats` and `scriptSummary` (keys in alphabetical order, as
 electrs's `json!` maps have them), `utxo` and `utxos`, `outspend` and
@@ -63,6 +67,14 @@ a transaction's outspends, and mempool.space's for a block's fees.
   "Address on invalid network", 400) and to a lookup that finds nothing
   ("Block not found", "Transaction not found", ..., 404), with `status`
   and `text`.
+
+### `InnerScripts`
+
+- `of(scriptSig, witness, prevoutScript)`: electrs's `get_innerscripts`,
+  the redeem script of a P2SH spend (its scriptSig's last push,
+  bitcoin-primitives' `Script.lastPush`) and the witness script of a
+  P2WSH or P2SH-P2WSH spend (its witness's last item), which `Json.tx`
+  writes as `inner_redeemscript_asm` and `inner_witnessscript_asm`.
 
 ### `ScriptType`
 
@@ -95,13 +107,14 @@ The package is not on the mops registry. Depend on it by URL, pinned to a
 commit, and list its dependencies too: mops does not install the
 dependencies of a GitHub dependency. Replace `<commit>` with the full hash
 of a commit on `main`; `git ls-remote https://github.com/research-ag/esplora
-main` prints the latest.
+main` prints the latest. Pin bitcoin-primitives to the commit this
+package's `mops.toml` pins (or a later one).
 
 ```toml
 [dependencies]
 core = "2.7.2"
 esplora = "https://github.com/research-ag/esplora#main@<commit>"
-bitcoin-primitives = "https://github.com/research-ag/bitcoin-primitives#main@15869931b26146eab6c8464331e791b6921c218e"
+bitcoin-primitives = "https://github.com/research-ag/bitcoin-primitives#main@7ba0e46bd0c8bbabdbadef468530f114be3650e4"
 sha2 = "0.4.0"
 ```
 

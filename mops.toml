@@ -14,7 +14,7 @@ wasmtime = "51.0.0"
 core = "2.7.2"
 # Script.lastPush (InnerScripts) is in research-ag/bitcoin-primitives#4,
 # not merged yet: its branch, pinned to a commit.
-bitcoin-primitives = "https://github.com/research-ag/bitcoin-primitives#script-last-push@a17ea0df2a9aa6d7653a8412b52623abcd439651"
+bitcoin-primitives = "https://github.com/research-ag/bitcoin-primitives#script-last-push@aec71fc493a5969be88a26afc9e1850aa2890651"
 # bitcoin-primitives needs sha2, and mops does not install the dependencies
 # of a GitHub dependency. The same version as the root mops.toml.
 sha2 = "0.4.0"

@@ -71,6 +71,7 @@ let B100002 : Types.Block = {
   mediantime = 1_293_623_406;
   nonce = 2_478_813_466;
   bits = 453_281_356;
+  fees = null;
 };
 
 let GENESIS : Types.Block = {
@@ -86,6 +87,7 @@ let GENESIS : Types.Block = {
   mediantime = 1_231_006_505;
   nonce = 2_083_236_893;
   bits = 486_604_799;
+  fees = null;
 };
 
 // Blockstream's block 100002 with this package's difficulty.
@@ -249,6 +251,138 @@ suite(
         assert main.contains(#text "\"scriptpubkey_address\":\"bc1");
         assert not test_.contains(#text "\"scriptpubkey_address\":\"bc1");
         assert test_.contains(#text "\"scriptpubkey_address\":\"tb1");
+      },
+    );
+  },
+);
+
+// --- Fees, addresses, UTXOs and outspends ---------------------------------
+//
+// blockstream.info's answers, 2026-12-08: address 14xb2HATmkBzrHf4CR2hZczEtjYpTh92d2
+// has never spent and holds six outputs of 5,000,000 sat in blocks 100,002
+// and 100,003; its script's scripthash; its UTXO list (electrs's order is
+// its index's, and differed between two fetches); the outspends of
+// 71b3dbac...3f4e (block 100,002), whose output 1 block 100,002's last
+// transaction spends; and an address that has spent. mempool.space's
+// `extras` of block 979,153 (`/api/v1/block/:hash`, 2026-12-08).
+
+let ADDR_14XB = "{\"address\":\"14xb2HATmkBzrHf4CR2hZczEtjYpTh92d2\",\"chain_stats\":{\"funded_txo_count\":6,\"funded_txo_sum\":30000000,\"spent_txo_count\":0,\"spent_txo_sum\":0,\"tx_count\":6},\"mempool_stats\":{\"funded_txo_count\":0,\"funded_txo_sum\":0,\"spent_txo_count\":0,\"spent_txo_sum\":0,\"tx_count\":0}}";
+let SH_14XB = "{\"chain_stats\":{\"funded_txo_count\":6,\"funded_txo_sum\":30000000,\"spent_txo_count\":0,\"spent_txo_sum\":0,\"tx_count\":6},\"mempool_stats\":{\"funded_txo_count\":0,\"funded_txo_sum\":0,\"spent_txo_count\":0,\"spent_txo_sum\":0,\"tx_count\":0},\"scripthash\":\"989cdbfec177ff64a01148755a8f5fa0c9c21ca23d90dae2f190ff5a79a2be94\"}";
+let SH_UPPER_UNKNOWN = "{\"chain_stats\":{\"funded_txo_count\":0,\"funded_txo_sum\":0,\"spent_txo_count\":0,\"spent_txo_sum\":0,\"tx_count\":0},\"mempool_stats\":{\"funded_txo_count\":0,\"funded_txo_sum\":0,\"spent_txo_count\":0,\"spent_txo_sum\":0,\"tx_count\":0},\"scripthash\":\"ABCDEF0000000000000000000000000000000000000000000000000000000000\"}";
+let ADDR_1BVB = "{\"address\":\"1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2\",\"chain_stats\":{\"funded_txo_count\":5322,\"funded_txo_sum\":23643446701,\"spent_txo_count\":5321,\"spent_txo_sum\":23643445519,\"tx_count\":5448},\"mempool_stats\":{\"funded_txo_count\":0,\"funded_txo_sum\":0,\"spent_txo_count\":0,\"spent_txo_sum\":0,\"tx_count\":0}}";
+let UTXOS_14XB = "[{\"txid\":\"21d2eb195736af2a40d42107e6abd59c97eb6cffd4a5a7a7709e86590ae61987\",\"vout\":0,\"status\":{\"confirmed\":true,\"block_height\":100002,\"block_hash\":\"0000000000013b8ab2cd513b0261a14096412195a72a0c4827d229dcc7e0f7af\",\"block_time\":1293625051},\"value\":5000000},{\"txid\":\"71b3dbaca67e9f9189dad3617138c19725ab541ef0b49c05a94913e9f28e3f4e\",\"vout\":0,\"status\":{\"confirmed\":true,\"block_height\":100002,\"block_hash\":\"0000000000013b8ab2cd513b0261a14096412195a72a0c4827d229dcc7e0f7af\",\"block_time\":1293625051},\"value\":5000000},{\"txid\":\"74d681e0e03bafa802c8aa084379aa98d9fcd632ddc2ed9782b586ec87451f20\",\"vout\":1,\"status\":{\"confirmed\":true,\"block_height\":100002,\"block_hash\":\"0000000000013b8ab2cd513b0261a14096412195a72a0c4827d229dcc7e0f7af\",\"block_time\":1293625051},\"value\":5000000},{\"txid\":\"b1ec9c44009147f3cee26caba45abec2610c74df9751fad14074119b5314da21\",\"vout\":0,\"status\":{\"confirmed\":true,\"block_height\":100003,\"block_hash\":\"000000000002a0a74129007b1481d498d0ff29725e9f403837d517683abac5e1\",\"block_time\":1293625258},\"value\":5000000},{\"txid\":\"971af80218684017722429be08548d1f30a2f1f220abc064380cbca5cabf7623\",\"vout\":1,\"status\":{\"confirmed\":true,\"block_height\":100003,\"block_hash\":\"000000000002a0a74129007b1481d498d0ff29725e9f403837d517683abac5e1\",\"block_time\":1293625258},\"value\":5000000},{\"txid\":\"563ea83f9641d37a36f9294d172fdb4fb86c19b0e9cac45e0b27610331138775\",\"vout\":0,\"status\":{\"confirmed\":true,\"block_height\":100003,\"block_hash\":\"000000000002a0a74129007b1481d498d0ff29725e9f403837d517683abac5e1\",\"block_time\":1293625258},\"value\":5000000}]";
+let OUTSPENDS_71B3 = "[{\"spent\":false},{\"spent\":true,\"txid\":\"74d681e0e03bafa802c8aa084379aa98d9fcd632ddc2ed9782b586ec87451f20\",\"vin\":0,\"status\":{\"confirmed\":true,\"block_height\":100002,\"block_hash\":\"0000000000013b8ab2cd513b0261a14096412195a72a0c4827d229dcc7e0f7af\",\"block_time\":1293625051}}]";
+let MEMPOOL_979153_EXTRAS = "{\"totalFees\":3428399,\"medianFee\":2,\"feeRange\":[0,1,1,2,3,5,119],\"reward\":315928399";
+
+let B100002_HASH = internal("0000000000013b8ab2cd513b0261a14096412195a72a0c4827d229dcc7e0f7af");
+let B100003_HASH = internal("000000000002a0a74129007b1481d498d0ff29725e9f403837d517683abac5e1");
+
+func confirmedAt(height : Nat) : Types.TxStatus = if (height == 100_002) {
+  #confirmed { blockHeight = 100_002; blockHash = B100002_HASH; blockTime = 1_293_625_051 };
+} else {
+  #confirmed { blockHeight = 100_003; blockHash = B100003_HASH; blockTime = 1_293_625_258 };
+};
+
+let STATS_14XB : Types.ScriptStats = { fundedTxoCount = 6; fundedTxoSum = 30_000_000; spentTxoCount = 0; spentTxoSum = 0; txCount = ?6 };
+let NO_MEMPOOL : Types.ScriptStats = { fundedTxoCount = 0; fundedTxoSum = 0; spentTxoCount = 0; spentTxoSum = 0; txCount = ?0 };
+
+suite(
+  "Json: block fees",
+  func() {
+    test(
+      "extras: mempool.space's three fee fields, in its order, after electrs's fields",
+      func() {
+        let fees : Types.BlockFees = { totalFees = 3_428_399; feeRange = [0, 1_000, 1_000, 2_000, 3_000, 5_000, 119_000] };
+        let out = Json.block({ B100002 with fees = ?fees });
+        let extras = "{\"totalFees\":3428399,\"medianFee\":2,\"feeRange\":[0,1,1,2,3,5,119]}";
+        expect.text(out).equal(B100002_JSON.trimEnd(#char '}') # ",\"extras\":" # extras # "}");
+        // mempool.space's extras of block 979,153 begin with the same three.
+        assert MEMPOOL_979153_EXTRAS.startsWith(#text(extras.trimEnd(#char '}')));
+      },
+    );
+
+    test(
+      "fee rates: milli-sat/vB as sat/vB, exact, up to three decimals, no trailing zeros",
+      func() {
+        expect.text(Json.feeRate(0)).equal("0");
+        expect.text(Json.feeRate(1)).equal("0.001");
+        expect.text(Json.feeRate(1_000)).equal("1");
+        expect.text(Json.feeRate(1_062)).equal("1.062"); // mempool.space: 1.062124248496994
+        expect.text(Json.feeRate(1_050)).equal("1.05");
+        expect.text(Json.feeRate(2_500)).equal("2.5");
+        expect.text(Json.feeRate(1_005)).equal("1.005");
+        expect.text(Json.feeRate(4_294_967_295)).equal("4294967.295"); // the record's saturated rate
+      },
+    );
+  },
+);
+
+suite(
+  "Json: addresses and scripts",
+  func() {
+    test(
+      "address and scripthash summaries are blockstream.info's, keys in alphabetical order",
+      func() {
+        expect.text(Json.scriptSummary({ key = #address "14xb2HATmkBzrHf4CR2hZczEtjYpTh92d2"; chainStats = STATS_14XB; mempoolStats = NO_MEMPOOL })).equal(ADDR_14XB);
+        expect.text(Json.scriptSummary({ key = #scripthash "989cdbfec177ff64a01148755a8f5fa0c9c21ca23d90dae2f190ff5a79a2be94"; chainStats = STATS_14XB; mempoolStats = NO_MEMPOOL })).equal(SH_14XB);
+        let spent : Types.ScriptStats = { fundedTxoCount = 5_322; fundedTxoSum = 23_643_446_701; spentTxoCount = 5_321; spentTxoSum = 23_643_445_519; txCount = ?5_448 };
+        expect.text(Json.scriptSummary({ key = #address "1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2"; chainStats = spent; mempoolStats = NO_MEMPOOL })).equal(ADDR_1BVB);
+      },
+    );
+
+    test(
+      "the key is written as given (electrs echoes an upper-case scripthash)",
+      func() {
+        let zero : Types.ScriptStats = NO_MEMPOOL;
+        expect.text(Json.scriptSummary({ key = #scripthash "ABCDEF0000000000000000000000000000000000000000000000000000000000"; chainStats = zero; mempoolStats = zero })).equal(SH_UPPER_UNKNOWN);
+      },
+    );
+
+    test(
+      "an unknown tx_count is null; the rest as blockstream.info's",
+      func() {
+        let out = Json.scriptSummary({ key = #address "14xb2HATmkBzrHf4CR2hZczEtjYpTh92d2"; chainStats = { STATS_14XB with txCount = null }; mempoolStats = NO_MEMPOOL });
+        expect.text(out).equal(ADDR_14XB.replace(#text "\"spent_txo_sum\":0,\"tx_count\":6}", "\"spent_txo_sum\":0,\"tx_count\":null}"));
+      },
+    );
+
+    test(
+      "UTXO lists are blockstream.info's, in the order given; none is []",
+      func() {
+        let us : [Types.Utxo] = [
+          { txid = internal("21d2eb195736af2a40d42107e6abd59c97eb6cffd4a5a7a7709e86590ae61987"); vout = 0; status = confirmedAt(100_002); value = 5_000_000 },
+          { txid = internal("71b3dbaca67e9f9189dad3617138c19725ab541ef0b49c05a94913e9f28e3f4e"); vout = 0; status = confirmedAt(100_002); value = 5_000_000 },
+          { txid = internal("74d681e0e03bafa802c8aa084379aa98d9fcd632ddc2ed9782b586ec87451f20"); vout = 1; status = confirmedAt(100_002); value = 5_000_000 },
+          { txid = internal("b1ec9c44009147f3cee26caba45abec2610c74df9751fad14074119b5314da21"); vout = 0; status = confirmedAt(100_003); value = 5_000_000 },
+          { txid = internal("971af80218684017722429be08548d1f30a2f1f220abc064380cbca5cabf7623"); vout = 1; status = confirmedAt(100_003); value = 5_000_000 },
+          { txid = internal("563ea83f9641d37a36f9294d172fdb4fb86c19b0e9cac45e0b27610331138775"); vout = 0; status = confirmedAt(100_003); value = 5_000_000 },
+        ];
+        expect.text(Json.utxos(us.values())).equal(UTXOS_14XB);
+        expect.text(Json.utxos([us[0]].values())).equal("[" # Json.utxo(us[0]) # "]");
+        expect.text(Json.utxos(Iter.empty<Types.Utxo>())).equal("[]");
+      },
+    );
+  },
+);
+
+suite(
+  "Json: outspends",
+  func() {
+    test(
+      "outspends are blockstream.info's: unspent, and spent with the spender",
+      func() {
+        let spender : Types.Spender = { txid = internal("74d681e0e03bafa802c8aa084379aa98d9fcd632ddc2ed9782b586ec87451f20"); vin = 0; status = confirmedAt(100_002) };
+        expect.text(Json.outspends([#unspent, #spent(?spender)].values())).equal(OUTSPENDS_71B3);
+        expect.text(Json.outspend(#unspent)).equal("{\"spent\":false}");
+        expect.text(Json.outspends(Iter.empty<Types.Outspend>())).equal("[]");
+      },
+    );
+
+    test(
+      "spent by an unknown transaction: {\"spent\":true} alone",
+      func() {
+        expect.text(Json.outspend(#spent null)).equal("{\"spent\":true}");
+        expect.text(Json.outspends([#unspent, #spent null].values())).equal("[{\"spent\":false},{\"spent\":true}]");
       },
     );
   },
